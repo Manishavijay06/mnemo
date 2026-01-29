@@ -1,87 +1,206 @@
 console.log("Content script loaded");
 
-let mnemoButton = null;
+let mnemoToolbar = null;
 let storedRange = null;
-let mnemoTimeout = null;
 
-document.addEventListener("mouseup", (e) => {
-  if (mnemoButton && mnemoButton.contains(e.target)) {
+const COLORS = {
+  yellow: "#fff3a0",
+  green: "#b7f7c1",
+  blue: "#bcdcff",
+  pink: "#ffc0da"
+};
+
+const handleSelection = (e) => {
+  // Ignore right-clicks for toolbar trigger if it's a mouse event
+  if (e && e.type === "mouseup" && e.button !== 0) return;
+
+  // If clicking inside the toolbar, don't trigger selection logic
+  if (e && e.target && mnemoToolbar && mnemoToolbar.contains(e.target)) {
     return;
   }
 
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed) {
-    removeMnemoBtn();
-    return;
+  // Small delay to ensure the selection is fully updated in the DOM
+  setTimeout(() => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+      // Don't remove immediately on mouseup if we might be clicking a button
+      if (!e || (e.target && !e.target.closest(".mnemo-toolbar"))) {
+        removeToolbar();
+      }
+      return;
+    }
+
+    const text = selection.toString().trim();
+    if (!text) {
+      removeToolbar();
+      return;
+    }
+
+    try {
+      storedRange = selection.getRangeAt(0).cloneRange();
+      const rect = storedRange.getBoundingClientRect();
+
+      // Don't show if the selection rect has no size (hidden text)
+      if (rect.width === 0 || rect.height === 0) return;
+
+      showToolbar(rect);
+    } catch (err) {
+      console.error("Mnemo selection error:", err);
+    }
+  }, 10);
+};
+
+document.addEventListener("mouseup", handleSelection);
+document.addEventListener("keyup", handleSelection); // Handle keyboard selection
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" || (e.altKey && e.key.toLowerCase() === "m")) {
+    removeToolbar();
   }
-
-  const text = selection.toString().trim();
-  if (!text) {
-    removeMnemoBtn();
-    return;
-  }
-
-  storedRange = selection.getRangeAt(0).cloneRange();
-  const rect = storedRange.getBoundingClientRect();
-
-  addMnemoBtn(rect);
 });
 
-function removeMnemoBtn() {
-  if (mnemoTimeout) {
-    clearTimeout(mnemoTimeout);
-    mnemoTimeout = null;
-  }
-  if (mnemoButton) {
-    mnemoButton.remove();
-    mnemoButton = null;
+function removeToolbar() {
+  if (mnemoToolbar) {
+    mnemoToolbar.remove();
+    mnemoToolbar = null;
   }
 }
 
-function addMnemoBtn(rect) {
-  removeMnemoBtn();
+function showToolbar(rect) {
+  removeToolbar();
 
-  mnemoButton = document.createElement("button");
-  mnemoButton.className = "mnemo-ignore";
+  mnemoToolbar = document.createElement("div");
+  mnemoToolbar.className = "mnemo-toolbar mnemo-ignore";
 
-  mnemoButton.style.position = "absolute";
-  mnemoButton.style.top = `${window.scrollY + rect.top - 40}px`;
-  mnemoButton.style.left = `${window.scrollX + rect.left}px`;
-  mnemoButton.style.padding = "6px";
-  mnemoButton.style.background = "#000";
-  mnemoButton.style.border = "none";
-  mnemoButton.style.borderRadius = "8px";
-  mnemoButton.style.cursor = "pointer";
-  mnemoButton.style.zIndex = "2147483647";
-  mnemoButton.style.display = "flex";
-  mnemoButton.style.alignItems = "center";
-  mnemoButton.style.justifyContent = "center";
-  mnemoButton.style.boxShadow = "0 4px 12px rgba(0,0,0,0.15)";
-  mnemoButton.style.pointerEvents = "auto";
-
-  const icon = document.createElement("img");
-  icon.src = chrome.runtime.getURL("icons/mnemo48.png");
-  icon.alt = "Mnemo";
-  icon.style.width = "16px";
-  icon.style.height = "16px";
-  icon.style.display = "block";
-
-  mnemoButton.appendChild(icon);
-
-  mnemoButton.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    highlightText();
+  Object.assign(mnemoToolbar.style, {
+    position: "absolute",
+    top: `${window.scrollY + rect.top - 54}px`,
+    left: `${window.scrollX + rect.left + (rect.width / 2) - 100}px`,
+    backgroundColor: "rgba(255, 255, 255, 0.82)",
+    backdropFilter: "blur(16px)",
+    webkitBackdropFilter: "blur(16px)",
+    border: "1px solid rgba(255, 255, 255, 0.4)",
+    borderRadius: "32px",
+    padding: "6px 10px",
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    zIndex: "2147483647",
+    boxShadow: "0 10px 40px rgba(0,0,0,0.1), 0 2px 8px rgba(0,0,0,0.05)",
+    pointerEvents: "auto",
+    animation: "mnemo-slide-up 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28)",
+    transition: "all 0.2s ease"
   });
 
-  document.body.appendChild(mnemoButton);
+  if (!document.getElementById("mnemo-styles")) {
+    const style = document.createElement("style");
+    style.id = "mnemo-styles";
+    style.textContent = `
+      @keyframes mnemo-slide-up {
+        from { opacity: 0; transform: translateY(12px) scale(0.9); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .mnemo-btn {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 6px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+        color: #444;
+      }
+      .mnemo-btn:hover { 
+        background-color: rgba(0, 0, 0, 0.06);
+        transform: scale(1.15);
+        color: #000;
+      }
+      .mnemo-btn:active {
+        transform: scale(0.95);
+      }
+      .color-dot {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+      .mnemo-separator {
+        width: 1px;
+        height: 20px;
+        background: rgba(0,0,0,0.1);
+        margin: 0 4px;
+      }
+    `;
+    document.head.appendChild(style);
+  }
 
-  mnemoTimeout = setTimeout(() => {
-    removeMnemoBtn();
-  }, 10000);
+  // Color Buttons
+  Object.entries(COLORS).forEach(([name, hex]) => {
+    const btn = document.createElement("button");
+    btn.className = "mnemo-btn";
+    btn.title = `Highlight ${name}`;
+
+    const dot = document.createElement("div");
+    dot.className = "color-dot";
+    dot.style.backgroundColor = hex;
+
+    btn.appendChild(dot);
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      highlightText(hex);
+    });
+    mnemoToolbar.appendChild(btn);
+  });
+
+  const sep = document.createElement("div");
+  sep.className = "mnemo-separator";
+  mnemoToolbar.appendChild(sep);
+
+  // Copy Button
+  const copyBtn = document.createElement("button");
+  copyBtn.className = "mnemo-btn";
+  copyBtn.innerHTML = `
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+    </svg>
+  `;
+  copyBtn.title = "Copy Selection";
+  copyBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const text = storedRange.toString().trim();
+    navigator.clipboard.writeText(text).then(() => {
+      removeToolbar();
+    });
+  });
+  mnemoToolbar.appendChild(copyBtn);
+
+  // Eraser Button
+  const eraseBtn = document.createElement("button");
+  eraseBtn.className = "mnemo-btn";
+  eraseBtn.innerHTML = `
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 20H7L3 16C2.5 15.5 2.5 14.5 3 14L13 4L21 12L16 17"></path>
+      <path d="M11 15L16 10"></path>
+    </svg>
+  `;
+  eraseBtn.title = "Clear Highlight";
+  eraseBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    eraseHighlightedSelection();
+  });
+  mnemoToolbar.appendChild(eraseBtn);
+
+  document.body.appendChild(mnemoToolbar);
 }
 
-function highlightText() {
+function highlightText(color) {
   if (!storedRange) return;
 
   const selectionText = storedRange.toString().trim();
@@ -135,7 +254,7 @@ function highlightText() {
       const span = document.createElement("span");
       span.className = "mnemo-highlight";
       span.dataset.mnemoGroup = groupId;
-      span.style.backgroundColor = "#D8BFD8";
+      span.style.backgroundColor = color;
       span.style.padding = "2px 0";
       span.style.cursor = "pointer";
 
@@ -155,72 +274,44 @@ function highlightText() {
   });
 
   window.getSelection().removeAllRanges();
-  removeMnemoBtn();
+  removeToolbar();
   storedRange = null;
 
-  chrome.runtime.sendMessage({
-    type: "TEXT_SELECTED",
-    text: selectionText,
-    url: window.location.href,
-    title: document.title
-  });
-}
-
-/* ---------------- UNHIGHLIGHT ---------------- */
-
-let unhighlightMenu = null;
-
-document.addEventListener("click", (e) => {
-  const highlight = e.target.closest(".mnemo-highlight");
-
-  if (highlight) {
-    showUnhighlightMenu(e, highlight);
-  } else if (unhighlightMenu && !unhighlightMenu.contains(e.target)) {
-    removeUnhighlightMenu();
-  }
-});
-
-function showUnhighlightMenu(e, targetSpan) {
-  removeUnhighlightMenu();
-
-  unhighlightMenu = document.createElement("button");
-  unhighlightMenu.innerText = "Remove Highlight";
-
-  unhighlightMenu.style.position = "absolute";
-  unhighlightMenu.style.top = `${window.scrollY + e.clientY - 40}px`;
-  unhighlightMenu.style.left = `${window.scrollX + e.clientX}px`;
-  unhighlightMenu.style.background = "#000";
-  unhighlightMenu.style.color = "#fff";
-  unhighlightMenu.style.border = "none";
-  unhighlightMenu.style.padding = "6px 10px";
-  unhighlightMenu.style.fontSize = "12px";
-  unhighlightMenu.style.borderRadius = "6px";
-  unhighlightMenu.style.cursor = "pointer";
-  unhighlightMenu.style.zIndex = "2147483647";
-  unhighlightMenu.style.boxShadow = "0 4px 12px rgba(0,0,0,0.2)";
-
-  unhighlightMenu.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    unhighlight(targetSpan);
-    removeUnhighlightMenu();
-  });
-
-  document.body.appendChild(unhighlightMenu);
-}
-
-function removeUnhighlightMenu() {
-  if (unhighlightMenu) {
-    unhighlightMenu.remove();
-    unhighlightMenu = null;
+  // Safe message sending
+  if (chrome.runtime && chrome.runtime.id) {
+    chrome.runtime.sendMessage({
+      type: "TEXT_SELECTED",
+      text: selectionText,
+      url: window.location.href,
+      title: document.title
+    }, () => {
+      if (chrome.runtime.lastError) {
+        // Extension context invalidated, ignore
+      }
+    });
   }
 }
 
-function unhighlight(span) {
-  const groupId = span.dataset.mnemoGroup;
-  const group = document.querySelectorAll(
-    `.mnemo-highlight[data-mnemo-group="${groupId}"]`
-  );
-  group.forEach(s => unwrapSpan(s));
+function eraseHighlightedSelection() {
+  if (!storedRange) return;
+
+  const highlights = document.querySelectorAll(".mnemo-highlight");
+  const groupsToErase = new Set();
+
+  highlights.forEach(span => {
+    if (storedRange.intersectsNode(span)) {
+      groupsToErase.add(span.dataset.mnemoGroup);
+    }
+  });
+
+  groupsToErase.forEach(groupId => {
+    const group = document.querySelectorAll(`.mnemo-highlight[data-mnemo-group="${groupId}"]`);
+    group.forEach(s => unwrapSpan(s));
+  });
+
+  window.getSelection().removeAllRanges();
+  removeToolbar();
+  storedRange = null;
 }
 
 function unwrapSpan(span) {
@@ -231,3 +322,10 @@ function unwrapSpan(span) {
   span.replaceWith(text);
   parent.normalize();
 }
+
+document.addEventListener("mousedown", (e) => {
+  if (mnemoToolbar && !mnemoToolbar.contains(e.target)) {
+    removeToolbar();
+  }
+});
+
