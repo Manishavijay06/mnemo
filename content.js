@@ -4,26 +4,22 @@ let mnemoToolbar = null;
 let storedRange = null;
 
 const COLORS = {
-  yellow: "#fff3a0",
-  green: "#b7f7c1",
-  blue: "#bcdcff",
-  pink: "#ffc0da"
+  yellow: "#FFEB99",
+  green: "#C9D9A7",
+  blue: "#A0E7E5",
+  pink: "#E6CFE6"
 };
 
 const handleSelection = (e) => {
-  // Ignore right-clicks for toolbar trigger if it's a mouse event
   if (e && e.type === "mouseup" && e.button !== 0) return;
 
-  // If clicking inside the toolbar, don't trigger selection logic
   if (e && e.target && mnemoToolbar && mnemoToolbar.contains(e.target)) {
     return;
   }
 
-  // Small delay to ensure the selection is fully updated in the DOM
   setTimeout(() => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) {
-      // Don't remove immediately on mouseup if we might be clicking a button
       if (!e || (e.target && !e.target.closest(".mnemo-toolbar"))) {
         removeToolbar();
       }
@@ -40,7 +36,6 @@ const handleSelection = (e) => {
       storedRange = selection.getRangeAt(0).cloneRange();
       const rect = storedRange.getBoundingClientRect();
 
-      // Don't show if the selection rect has no size (hidden text)
       if (rect.width === 0 || rect.height === 0) return;
 
       showToolbar(rect);
@@ -51,7 +46,7 @@ const handleSelection = (e) => {
 };
 
 document.addEventListener("mouseup", handleSelection);
-document.addEventListener("keyup", handleSelection); // Handle keyboard selection
+document.addEventListener("keyup", handleSelection);
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" || (e.altKey && e.key.toLowerCase() === "m")) {
@@ -137,7 +132,6 @@ function showToolbar(rect) {
     document.head.appendChild(style);
   }
 
-  // Color Buttons
   Object.entries(COLORS).forEach(([name, hex]) => {
     const btn = document.createElement("button");
     btn.className = "mnemo-btn";
@@ -160,7 +154,6 @@ function showToolbar(rect) {
   sep.className = "mnemo-separator";
   mnemoToolbar.appendChild(sep);
 
-  // Copy Button
   const copyBtn = document.createElement("button");
   copyBtn.className = "mnemo-btn";
   copyBtn.innerHTML = `
@@ -180,7 +173,6 @@ function showToolbar(rect) {
   });
   mnemoToolbar.appendChild(copyBtn);
 
-  // Eraser Button
   const eraseBtn = document.createElement("button");
   eraseBtn.className = "mnemo-btn";
   eraseBtn.innerHTML = `
@@ -277,7 +269,6 @@ function highlightText(color) {
   removeToolbar();
   storedRange = null;
 
-  // Safe message sending
   if (chrome.runtime && chrome.runtime.id) {
     chrome.runtime.sendMessage({
       type: "TEXT_SELECTED",
@@ -286,7 +277,7 @@ function highlightText(color) {
       title: document.title
     }, () => {
       if (chrome.runtime.lastError) {
-        // Extension context invalidated, ignore
+
       }
     });
   }
