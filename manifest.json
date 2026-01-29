@@ -3,7 +3,9 @@
   "name": "Mnemo",
   "version": "1.0",
   "description": "Logs selected text from content script and background worker",
-  "permissions": [],
+  "permissions": [
+    "storage"
+  ],
   "background": {
     "service_worker": "background.js"
   },

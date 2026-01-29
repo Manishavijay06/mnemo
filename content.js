@@ -192,13 +192,96 @@ function showToolbar(rect) {
   document.body.appendChild(mnemoToolbar);
 }
 
-function highlightText(color) {
-  if (!storedRange) return;
+const getPathToNode = (node) => {
+  const path = [];
+  while (node && node !== document.body) {
+    let index = 0;
+    let sibling = node.previousSibling;
+    while (sibling) {
+      if (sibling.nodeType === node.nodeType && sibling.nodeName === node.nodeName) {
+        index++;
+      }
+      sibling = sibling.previousSibling;
+    }
+    path.unshift(`${node.nodeName.toLowerCase()}[${index}]`);
+    node = node.parentNode;
+  }
+  return path.join(" > ");
+};
 
-  const selectionText = storedRange.toString().trim();
+const getNodeByPath = (path) => {
+  if (!path) return null;
+  const segments = path.split(" > ");
+  let currentNode = document.body;
+
+  for (const segment of segments) {
+    const match = segment.match(/^(.*)\[(\d+)\]$/);
+    if (!match) return null;
+    const [_, name, index] = match;
+    const sameTypeSiblings = Array.from(currentNode.childNodes).filter(
+      (child) => child.nodeName.toLowerCase() === name
+    );
+    currentNode = sameTypeSiblings[parseInt(index, 10)];
+    if (!currentNode) return null;
+  }
+  return currentNode;
+};
+
+const saveHighlightToStorage = async (highlightData) => {
+  const url = window.location.href;
+  try {
+    const result = await chrome.storage.sync.get(url);
+    const highlights = result[url] || [];
+    highlights.push(highlightData);
+    await chrome.storage.sync.set({ [url]: highlights });
+  } catch (err) {
+    console.error("Mnemo save error:", err);
+  }
+};
+
+const removeHighlightFromStorage = async (groupId) => {
+  const url = window.location.href;
+  try {
+    const result = await chrome.storage.sync.get(url);
+    const highlights = result[url] || [];
+    const filtered = highlights.filter((h) => h.groupId !== groupId);
+    await chrome.storage.sync.set({ [url]: filtered });
+  } catch (err) {
+    console.error("Mnemo remove error:", err);
+  }
+};
+
+const applyStoredHighlights = async () => {
+  const url = window.location.href;
+  try {
+    const result = await chrome.storage.sync.get(url);
+    const highlights = result[url] || [];
+    for (const h of highlights) {
+      const startNode = getNodeByPath(h.startContainerPath);
+      const endNode = getNodeByPath(h.endContainerPath);
+      if (startNode && endNode) {
+        const range = document.createRange();
+        try {
+          range.setStart(startNode, h.startOffset);
+          range.setEnd(endNode, h.endOffset);
+          highlightText(h.color, range, h.groupId, false);
+        } catch (e) {
+          console.warn("Could not restore highlight:", h.text, e);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Mnemo restore error:", err);
+  }
+};
+
+function highlightText(color, rangeToUse = null, existingGroupId = null, shouldSave = true) {
+  const range = rangeToUse || storedRange;
+  if (!range) return;
+
+  const selectionText = range.toString().trim();
   if (!selectionText) return;
 
-  const range = storedRange;
   const commonAncestor = range.commonAncestorContainer;
 
   const walker = document.createTreeWalker(
@@ -222,7 +305,23 @@ function highlightText(color) {
     }
   }
 
-  const groupId = Date.now().toString();
+  const groupId = existingGroupId || Date.now().toString();
+
+  // Save BEFORE wrapping to keep DOM indices clean if possible, 
+  // or use the original storedRange which is better.
+  if (shouldSave) {
+    const highlightData = {
+      groupId,
+      text: selectionText,
+      color,
+      startContainerPath: getPathToNode(range.startContainer),
+      startOffset: range.startOffset,
+      endContainerPath: getPathToNode(range.endContainer),
+      endOffset: range.endOffset,
+      timestamp: Date.now()
+    };
+    saveHighlightToStorage(highlightData);
+  }
 
   textNodes.forEach((textNode) => {
     try {
@@ -298,6 +397,7 @@ function eraseHighlightedSelection() {
   groupsToErase.forEach(groupId => {
     const group = document.querySelectorAll(`.mnemo-highlight[data-mnemo-group="${groupId}"]`);
     group.forEach(s => unwrapSpan(s));
+    removeHighlightFromStorage(groupId);
   });
 
   window.getSelection().removeAllRanges();
@@ -320,3 +420,9 @@ document.addEventListener("mousedown", (e) => {
   }
 });
 
+// Restore highlights on load
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", applyStoredHighlights);
+} else {
+  applyStoredHighlights();
+}
