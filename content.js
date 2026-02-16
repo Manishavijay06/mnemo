@@ -58,7 +58,14 @@ function removeToolbar() {
   if (mnemoToolbar) {
     mnemoToolbar.remove();
     mnemoToolbar = null;
+    clearSelection();
   }
+}
+
+function clearSelection() {
+  try {
+    window.getSelection().removeAllRanges();
+  } catch (err) { }
 }
 
 function showToolbar(rect) {
@@ -219,9 +226,8 @@ function showToolbar(rect) {
     e.preventDefault();
     e.stopPropagation();
     const text = storedRange.toString().trim();
-    navigator.clipboard.writeText(text).then(() => {
-      removeToolbar();
-    });
+    navigator.clipboard.writeText(text);
+    removeToolbar();
   });
   mnemoToolbar.appendChild(copyBtn);
 
@@ -416,16 +422,27 @@ function highlightText(color, rangeToUse = null, existingGroupId = null, shouldS
   );
 
   const textNodes = [];
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    const nodeRange = document.createRange();
-    nodeRange.selectNodeContents(node);
+  if (commonAncestor.nodeType === Node.TEXT_NODE) {
+    textNodes.push(commonAncestor);
+  } else {
+    const walker = document.createTreeWalker(
+      commonAncestor,
+      NodeFilter.SHOW_TEXT,
+      null,
+      false
+    );
 
-    if (
-      range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0 &&
-      range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0
-    ) {
-      textNodes.push(node);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const nodeRange = document.createRange();
+      nodeRange.selectNodeContents(node);
+
+      if (
+        range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0 &&
+        range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0
+      ) {
+        textNodes.push(node);
+      }
     }
   }
 
