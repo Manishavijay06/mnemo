@@ -49,7 +49,7 @@ document.addEventListener("mouseup", handleSelection);
 document.addEventListener("keyup", handleSelection);
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" || (e.altKey && e.key.toLowerCase() === "m")) {
+  if (e.key === "Escape" || (e.altKey && e.key.toLowerCase() === "m") || e.key === "Alt") {
     removeToolbar();
   }
 });
@@ -69,22 +69,26 @@ function showToolbar(rect) {
 
   Object.assign(mnemoToolbar.style, {
     position: "absolute",
-    top: `${window.scrollY + rect.top - 54}px`,
-    left: `${window.scrollX + rect.left + (rect.width / 2) - 100}px`,
-    backgroundColor: "rgba(255, 255, 255, 0.82)",
-    backdropFilter: "blur(16px)",
-    webkitBackdropFilter: "blur(16px)",
-    border: "1px solid rgba(255, 255, 255, 0.4)",
-    borderRadius: "32px",
-    padding: "6px 10px",
+    top: `${window.scrollY + rect.top - 60}px`,
+    left: `${window.scrollX + rect.left + (rect.width / 2)}px`,
+    transform: "translateX(-50%)",
+    backgroundColor: "rgba(255, 255, 255, 0.95)",
+    backdropFilter: "blur(20px)",
+    webkitBackdropFilter: "blur(20px)",
+    border: "1px solid rgba(0, 0, 0, 0.08)",
+    borderRadius: "16px",
+    padding: "0",
     display: "flex",
-    alignItems: "center",
-    gap: "4px",
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: "0",
     zIndex: "2147483647",
-    boxShadow: "0 10px 40px rgba(0,0,0,0.1), 0 2px 8px rgba(0,0,0,0.05)",
+    boxShadow: "0 12px 32px rgba(0,0,0,0.12), 0 4px 12px rgba(0,0,0,0.08)",
     pointerEvents: "auto",
-    animation: "mnemo-slide-up 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28)",
-    transition: "all 0.2s ease"
+    animation: "mnemo-slide-up 0.2s ease-out",
+    transition: "opacity 0.2s ease, transform 0.2s ease",
+    minWidth: "200px",
+    overflow: "hidden"
   });
 
   if (!document.getElementById("mnemo-styles")) {
@@ -92,41 +96,89 @@ function showToolbar(rect) {
     style.id = "mnemo-styles";
     style.textContent = `
       @keyframes mnemo-slide-up {
-        from { opacity: 0; transform: translateY(12px) scale(0.9); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
+        from { opacity: 0; transform: translate(-50%, 10px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
       }
       .mnemo-btn {
         border: none;
         background: transparent;
         cursor: pointer;
-        padding: 6px;
-        border-radius: 50%;
+        padding: 8px;
+        border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        transition: all 0.2s ease;
-        color: #444;
+        transition: all 0.15s ease;
+        color: #555;
       }
       .mnemo-btn:hover { 
-        background-color: rgba(0, 0, 0, 0.06);
-        transform: scale(1.15);
+        background-color: rgba(0, 0, 0, 0.05);
         color: #000;
       }
       .mnemo-btn:active {
-        transform: scale(0.95);
+        transform: scale(0.92);
+      }
+      .mnemo-close-btn {
+        margin-left: 2px;
+        color: #999;
+      }
+      .mnemo-close-btn:hover {
+        background-color: rgba(255, 59, 48, 0.1);
+        color: #ff3b30;
       }
       .color-dot {
-        width: 22px;
-        height: 22px;
+        width: 18px;
+        height: 18px;
         border-radius: 50%;
-        border: 2px solid #fff;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        border: 1.5px solid #fff;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
       }
       .mnemo-separator {
         width: 1px;
         height: 20px;
-        background: rgba(0,0,0,0.1);
-        margin: 0 4px;
+        background: rgba(0,0,0,0.08);
+        margin: 0 6px;
+      }
+      .mnemo-meaning-container {
+        padding: 10px 14px 12px 14px;
+        border-top: 1px solid rgba(0,0,0,0.06);
+        max-width: 300px;
+        font-family: -apple-system, system-ui, sans-serif;
+        background: white;
+      }
+      .mnemo-word {
+        font-weight: 700;
+        font-size: 16px;
+        color: #111;
+        display: flex;
+        align-items: baseline;
+        margin-bottom: 2px;
+      }
+      .mnemo-phonetic {
+        color: #888;
+        font-size: 13px;
+        font-weight: 400;
+        margin-left: 8px;
+      }
+      .mnemo-pos {
+        font-style: italic;
+        color: #007aff;
+        font-size: 12px;
+        margin-bottom: 4px;
+        display: block;
+      }
+      .mnemo-definition {
+        font-size: 13.5px;
+        color: #444;
+        line-height: 1.5;
+      }
+      .mnemo-loading {
+        font-size: 12px;
+        color: #888;
+        font-style: italic;
+        padding: 10px 14px;
+        background: white;
+        border-top: 1px solid rgba(0,0,0,0.06);
       }
     `;
     document.head.appendChild(style);
@@ -189,7 +241,79 @@ function showToolbar(rect) {
   });
   mnemoToolbar.appendChild(eraseBtn);
 
+  const sep2 = document.createElement("div");
+  sep2.className = "mnemo-separator";
+  mnemoToolbar.appendChild(sep2);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.className = "mnemo-btn mnemo-close-btn";
+  closeBtn.innerHTML = `
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  `;
+  closeBtn.title = "Close Toolbar";
+  closeBtn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    removeToolbar();
+  });
+  mnemoToolbar.appendChild(closeBtn);
+
+  // Wrap buttons in a container for horizontal layout
+  const btnContainer = document.createElement("div");
+  Object.assign(btnContainer.style, {
+    display: "flex",
+    alignItems: "center",
+    padding: "6px 10px"
+  });
+
+  // Move all current children to the container
+  while (mnemoToolbar.firstChild) {
+    btnContainer.appendChild(mnemoToolbar.firstChild);
+  }
+  mnemoToolbar.appendChild(btnContainer);
+  mnemoToolbar.style.flexDirection = "column";
+  mnemoToolbar.style.padding = "0";
+
+  // Check for word meaning
+  const selection = window.getSelection().toString().trim();
+  if (selection && selection.split(/\s+/).length === 1 && /^[a-zA-Z]+$/.test(selection)) {
+    const meaningDiv = document.createElement("div");
+    meaningDiv.className = "mnemo-loading";
+    meaningDiv.textContent = "Fetching meaning...";
+    mnemoToolbar.appendChild(meaningDiv);
+    fetchMeaning(selection, meaningDiv);
+  }
+
   document.body.appendChild(mnemoToolbar);
+}
+
+async function fetchMeaning(word, container) {
+  try {
+    const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`);
+    if (!response.ok) throw new Error("Not found");
+    const data = await response.json();
+
+    if (data && data[0]) {
+      const entry = data[0];
+      const meaning = entry.meanings[0];
+      const definition = meaning.definitions[0].definition;
+
+      container.className = "mnemo-meaning-container";
+      container.innerHTML = `
+        <span class="mnemo-word">${entry.word}<span class="mnemo-phonetic">${entry.phonetic || ""}</span></span>
+        <span class="mnemo-pos">${meaning.partOfSpeech}</span>
+        <div class="mnemo-definition">${definition}</div>
+      `;
+    } else {
+      container.remove();
+    }
+  } catch (err) {
+    console.warn("Mnemo meaning error:", err);
+    container.remove();
+  }
 }
 
 const getPathToNode = (node) => {
